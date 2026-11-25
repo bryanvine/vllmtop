@@ -13,6 +13,24 @@ def test_is_vllm_container():
     assert not is_vllm_container({"Image": "nginx", "Command": "nginx -g"})
 
 
+def test_is_vllm_container_markers():
+    yes = [
+        {"Image": "rocm/vllm-dev:main", "Command": ""},
+        {"Image": "b70-vllm:xpu", "Command": ""},
+        {"Image": "custom", "Command": '"vllm serve /models/x --port 8000"'},
+        {"Image": "custom", "Command": '"python3 -m vllm.entrypoints.openai.api_server"'},
+        {"Image": "my_vllm_image", "Command": ""},
+    ]
+    no = [
+        # Non-vLLM apps with an api_server module (and a Prometheus /metrics) used to match.
+        {"Image": "osint-osint-api", "Command": '"python -m src.services.api_server"'},
+        {"Image": "app", "Command": '"python -m openai.api_server"'},
+        {"Image": "vllmstat:latest", "Command": '"vllmstat daemon run"'},
+    ]
+    assert all(is_vllm_container(r) for r in yes)
+    assert not any(is_vllm_container(r) for r in no)
+
+
 def test_parse_ps_jsonl():
     rows = parse_ps('{"ID":"abc","Image":"vllm/vllm-openai"}\n\n{"ID":"def","Image":"nginx"}\n')
     assert [r["ID"] for r in rows] == ["abc", "def"]

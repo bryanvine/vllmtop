@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -9,12 +10,17 @@ from collections.abc import Callable
 from vllmstat.core.resolve import normalize_url
 from vllmstat.core.state import Instance
 
-VLLM_MARKERS = ("vllm", "api_server", "openai.api_server")
+# "vllm" as a standalone token in the image or command: matches vllm/vllm-openai,
+# rocm/vllm, b70-vllm, `vllm serve`, `-m vllm.entrypoints.openai.api_server`, but not
+# vllmstat. A bare "api_server" is NOT a marker: plenty of non-vLLM apps run
+# `python -m something.api_server` (and expose a Prometheus /metrics), which made
+# them show up as empty vLLM instances.
+_VLLM_TOKEN = re.compile(r"(?<![a-z0-9])vllm(?![a-z0-9])")
 
 
 def is_vllm_container(row: dict) -> bool:
     blob = f"{row.get('Image', '')} {row.get('Command', '')}".lower()
-    return any(m in blob for m in VLLM_MARKERS)
+    return bool(_VLLM_TOKEN.search(blob))
 
 
 def parse_ps(out: str) -> list[dict]:
